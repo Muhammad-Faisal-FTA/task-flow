@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { nextRepeatDate } from "@/utils/repeatDate";
+import { nextRepeatDate, taskOccursOnDate } from "@/utils/repeatDate";
 
 describe("nextRepeatDate", () => {
   it("advances daily and weekly dates without changing the time of day", () => {
@@ -27,5 +27,13 @@ describe("nextRepeatDate", () => {
     const januaryEnd = new Date("2026-01-31T00:00:00.000Z");
 
     expect(nextRepeatDate(januaryEnd, "monthly").toISOString()).toBe("2026-02-28T00:00:00.000Z");
+  });
+
+  it("checks whether repeated tasks occur on a future date", () => {
+    expect(taskOccursOnDate("2026-09-26", "daily", [], null, "2026-10-03")).toBe(true);
+    expect(taskOccursOnDate("2026-09-26", "weekly", [], null, "2026-10-03")).toBe(true);
+    expect(taskOccursOnDate("2026-09-26", "weekly", [], null, "2026-10-02")).toBe(false);
+    expect(taskOccursOnDate("2026-09-26", "custom", [1, 3], null, "2026-09-28")).toBe(true);
+    expect(taskOccursOnDate("2026-09-26", "custom", [1, 3], null, "2026-09-29")).toBe(false);
   });
 });

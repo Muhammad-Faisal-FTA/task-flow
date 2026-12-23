@@ -85,6 +85,27 @@
                         "when":  1794230000000,
                         "tag":  "0011_task_sharing",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  12,
+                        "version":  "7",
+                        "when":  1794235000000,
+                        "tag":  "0012_title_rich_text",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  13,
+                        "version":  "7",
+                        "when":  1794236000000,
+                        "tag":  "0013_task_closing_and_next_plan",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  14,
+                        "version":  "7",
+                        "when":  1794237000000,
+                        "tag":  "0014_email_report_settings",
+                        "breakpoints":  true
                     }
                 ]
 }

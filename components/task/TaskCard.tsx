@@ -6,6 +6,7 @@ import { CalendarDays, AlertCircle, RepeatIcon, MapPin, Timer, Video } from "luc
 import { TaskCheckbox } from "@/components/task/TaskCheckbox";
 import { cn } from "@/lib/cn";
 import type { Task, TaskList } from "@/types";
+import { sanitizeRichText } from "@/components/task/RichTextEditor";
 
 const LEFT_BORDER: Record<string, string> = {
   overdue: "var(--color-overdue)",
@@ -79,7 +80,7 @@ export function TaskCard({
       {/* Content */}
       <div className="flex-1 min-w-0">
         {/* Title */}
-        <p
+        <div
           className="leading-snug truncate transition-all duration-300"
           style={{
             fontSize: "var(--text-md)",
@@ -91,8 +92,39 @@ export function TaskCard({
             opacity: task.completed ? 0.6 : 1,
           }}
         >
-          {task.title}
-        </p>
+          <span dangerouslySetInnerHTML={{ __html: sanitizeRichText(task.title) }} />
+        </div>
+
+        {(task.closingSummary || (task.repeat !== "none" && task.nextPlan)) && (
+          <div className="mt-2 space-y-1.5">
+            {task.closingSummary && (
+              <div
+                className="rounded-[8px] px-2.5 py-2"
+                style={{ backgroundColor: "var(--color-bg-app)", border: "1px solid var(--color-border-default)" }}
+              >
+                <p className="font-semibold" style={{ fontSize: "var(--text-xs)", color: "var(--color-success)" }}>
+                  CLOSED TODAY
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap" style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
+                  {task.closingSummary}
+                </p>
+              </div>
+            )}
+            {task.repeat !== "none" && task.nextPlan && (
+              <div
+                className="rounded-[8px] px-2.5 py-2"
+                style={{ backgroundColor: "var(--color-bg-app)", border: "1px solid var(--color-border-default)" }}
+              >
+                <p className="font-semibold" style={{ fontSize: "var(--text-xs)", color: "var(--color-primary)" }}>
+                  STARTS NEXT
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap" style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
+                  {task.nextPlan}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Meta row */}
         <div className="flex items-center gap-2 mt-1.5 flex-wrap">

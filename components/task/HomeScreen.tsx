@@ -13,6 +13,7 @@ import { useTaskToggle } from "@/hooks/useTaskToggle";
 import { useSearch } from "@/hooks/useSearch";
 import type { TaskDTO, TaskPriority } from "@/types/task";
 import type { Task, TaskList } from "@/types";
+import type { RepeatTaskUpdateScope } from "@/types/task";
 import type { CdfEventDTO } from "@/types/cdf";
 import type { Screen } from "@/types";
 import { CacheIndicator } from "@/components/ui/CacheIndicator";
@@ -25,6 +26,10 @@ interface HomeScreenState {
   filterListId: string | null;
   setFilterListId: (id: string | null) => void;
   openTask: (task: Task) => void;
+  saveTask: (
+    task: Omit<Task, "id" | "status" | "hasRepeatIcon"> & { id?: string },
+    repeatScope?: RepeatTaskUpdateScope,
+  ) => boolean | Promise<boolean>;
   createQuickTask: (input: {
     title: string;
     listId: string;
@@ -73,6 +78,7 @@ export function HomeScreen({ state }: { state: HomeScreenState }) {
     filterListId,
     setFilterListId,
     openTask,
+    saveTask,
     createQuickTask,
     navigate,
     fetchTasks,
@@ -168,6 +174,32 @@ export function HomeScreen({ state }: { state: HomeScreenState }) {
   const isEmpty = tasks.length === 0;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const handleTaskTimeChange = useCallback(async (
+    task: Task,
+    startTime: string,
+    endTime: string,
+  ) => {
+    await saveTask({
+      id: task.id,
+      title: task.title,
+      taskType: task.taskType ?? "task",
+      meetingLink: task.meetingLink ?? null,
+      location: task.location ?? null,
+      durationMinutes: task.durationMinutes ?? null,
+      listId: task.listId,
+      completed: task.completed,
+      dueDate: task.dueDate,
+      dueTime: startTime,
+      startTime,
+      endTime,
+      priority: task.priority ?? "C",
+      cdfTracking: task.cdfTracking ?? false,
+      repeat: task.repeat,
+      repeatDays: task.repeatDays,
+      repeatEndDate: task.repeatEndDate,
+      links: task.links ?? [],
+    });
+  }, [saveTask]);
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {/* ── Header ────────────────────────────────────────────────────── */}
@@ -304,6 +336,7 @@ export function HomeScreen({ state }: { state: HomeScreenState }) {
               lists={lists}
               selectedListId={filterListId}
               onQuickAdd={createQuickTask}
+              onTaskTimeChange={handleTaskTimeChange}
             />
             {isEmpty ? (
               <div className="flex flex-col items-center justify-center py-12" style={{ color: "var(--color-text-hint)" }}>

@@ -91,6 +91,8 @@ function snapshotTask(task: typeof tasks.$inferSelect): TaskShareSnapshot {
     repeat: task.repeat,
     repeatDays: task.repeatDays,
     repeatEndDate: formatDueDate(task.repeatEndDate),
+    closingSummary: task.closingSummary,
+    nextPlan: task.nextPlan,
     links: task.links,
   };
 }
@@ -212,6 +214,8 @@ export async function respondToTaskShare(recipientId: string, shareId: string, a
       repeat: snapshot.repeat,
       repeatDays: snapshot.repeat === "custom" ? snapshot.repeatDays : [],
       repeatEndDate: snapshot.repeat === "none" ? null : repeatEndDate,
+      closingSummary: snapshot.closingSummary,
+      nextPlan: snapshot.nextPlan,
       links: snapshot.links,
     }).returning({ id: tasks.id });
 

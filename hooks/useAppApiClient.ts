@@ -45,6 +45,8 @@ function taskDtoToUi(dto: TaskDTO): Task {
     repeat:        dto.repeat,
     repeatDays:    dto.repeatDays,
     repeatEndDate: dto.repeatEndDate,
+    closingSummary: dto.closingSummary,
+    nextPlan: dto.nextPlan,
     status:        dto.status,        // ← keep exact status from API
     hasRepeatIcon: dto.repeat !== "none",
     links:         dto.links??[],         // ← pass through links from API
@@ -303,6 +305,8 @@ const [undoTimeout, setUndoTimeout] = useState<ReturnType<typeof setTimeout> | n
       repeat: taskInput.repeat,
       repeatDays: taskInput.repeatDays,
       repeatEndDate: taskInput.repeatEndDate,
+      closingSummary: taskInput.closingSummary ?? null,
+      nextPlan: taskInput.nextPlan ?? null,
       status: "nodate",
       hasRepeatIcon: taskInput.repeat !== "none",
       links: taskInput.links ?? [],
@@ -378,6 +382,8 @@ const [undoTimeout, setUndoTimeout] = useState<ReturnType<typeof setTimeout> | n
             repeat: taskInput.repeat,
             repeatDays: taskInput.repeatDays,
             repeatEndDate: taskInput.repeatEndDate,
+            closingSummary: taskInput.closingSummary ?? null,
+            nextPlan: taskInput.nextPlan ?? null,
             repeatScope,
             completed: taskInput.completed,
             links: taskInput.links ?? [],
@@ -409,6 +415,8 @@ const [undoTimeout, setUndoTimeout] = useState<ReturnType<typeof setTimeout> | n
           repeat:    taskInput.repeat,
           repeatDays: taskInput.repeatDays,
           repeatEndDate: taskInput.repeatEndDate,
+          closingSummary: taskInput.closingSummary ?? null,
+          nextPlan: taskInput.nextPlan ?? null,
           completed: taskInput.completed,
           links:     taskInput.links ?? [],
           repeatScope,
@@ -432,6 +440,8 @@ const [undoTimeout, setUndoTimeout] = useState<ReturnType<typeof setTimeout> | n
           repeat:  taskInput.repeat,
           repeatDays: taskInput.repeatDays,
           repeatEndDate: taskInput.repeatEndDate,
+          closingSummary: taskInput.closingSummary ?? null,
+          nextPlan: taskInput.nextPlan ?? null,
           links:   taskInput.links ?? [],
         });
         showToast("Task added ✓");

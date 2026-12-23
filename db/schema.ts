@@ -38,11 +38,12 @@ export const taskLists = pgTable("task_lists", {
 }, (t) => [uniqueIndex("task_lists_user_name_unique").on(t.userId, t.name), uniqueIndex("task_lists_one_default").on(t.userId).where(sql`${t.isDefault} = true`), check("task_lists_color_check", sql`${t.color} ~ '^#[0-9A-Fa-f]{6}$'`)]);
 export const tasks = pgTable("tasks", {
   id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  listId: uuid("list_id").references(() => taskLists.id, { onDelete: "restrict" }).notNull(), title: varchar("title", { length: 255 }).notNull(),
+  listId: uuid("list_id").references(() => taskLists.id, { onDelete: "restrict" }).notNull(), title: text("title").notNull(),
   taskType: taskTypeEnum("task_type").default("task").notNull(), meetingLink: text("meeting_link"), location: varchar("location", { length: 255 }), durationMinutes: integer("duration_minutes"),
   completed: boolean("completed").default(false).notNull(), completedAt: timestamp("completed_at", { withTimezone: true }), dueDate: date("due_date", { mode: "date" }),
   dueTime: varchar("due_time", { length: 5 }), startTime: varchar("start_time", { length: 5 }), endTime: varchar("end_time", { length: 5 }), repeat: repeatEnum("repeat").default("none").notNull(),
   repeatDays: integer("repeat_days").array().default(sql`'{}'::integer[]`).notNull(), repeatEndDate: date("repeat_end_date", { mode: "date" }),
+  closingSummary: text("closing_summary"), nextPlan: text("next_plan"),
   reminderSentFor: date("reminder_sent_for", { mode: "date" }),
   priority: taskPriorityEnum("priority").default("C").notNull(), cdfTracking: boolean("cdf_tracking").default(false).notNull(), deletedAt: timestamp("deleted_at", { withTimezone: true }),
   links: jsonb("links").$type<TaskLink[]>().default([]).notNull(), ...timestamps(),
@@ -75,6 +76,15 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   p256dh: text("p256dh").notNull(), auth: text("auth").notNull(), userAgent: text("user_agent"), ...timestamps(),
 });
 export const cdfSettings = pgTable("cdf_settings", { id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).unique().notNull(), enabled: boolean("enabled").default(false).notNull(), ...timestamps() });
+export const emailReportSettings = pgTable("email_report_settings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).unique().notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  sendTime: varchar("send_time", { length: 5 }).default("06:00").notNull(),
+  timezone: varchar("timezone", { length: 80 }).default("Asia/Karachi").notNull(),
+  lastSentDate: varchar("last_sent_date", { length: 10 }),
+  ...timestamps(),
+});
 export const cdfEvents = pgTable("cdf_events", {
   id: uuid("id").defaultRandom().primaryKey(), userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(), taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }).notNull(),
   taskTitle: varchar("task_title", { length: 255 }).notNull(), listId: uuid("list_id").references(() => taskLists.id, { onDelete: "cascade" }).notNull(), repeat: repeatEnum("repeat").notNull(),

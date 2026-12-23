@@ -57,6 +57,8 @@ export interface ITask {
   repeat: RepeatFrequency;
   repeatDays: number[];
   repeatEndDate: Date | null;
+  closingSummary: string | null;
+  nextPlan: string | null;
   deletedAt: Date | null;        // null = active, Date = soft deleted (FR-15)
   createdAt: Date;
   updatedAt: Date;
@@ -86,6 +88,8 @@ export interface TaskDTO {
   repeat: RepeatFrequency;
   repeatDays: number[];
   repeatEndDate: string | null;
+  closingSummary: string | null;
+  nextPlan: string | null;
   status: TaskStatus;            // derived — not in DB
   deletedAt: string | null;      // ISO string — for undo (FR-15)
   createdAt: string;
@@ -133,6 +137,8 @@ export interface CreateTaskInput {
   repeat?: RepeatFrequency;
   repeatDays?: number[];
   repeatEndDate?: string | null;
+  closingSummary?: string | null;
+  nextPlan?: string | null;
   links?: TaskLink[];           // FR-11 — optional array of links to attach to task
 }
 
@@ -153,6 +159,8 @@ export interface UpdateTaskInput {
   repeat?: RepeatFrequency;
   repeatDays?: number[];
   repeatEndDate?: string | null;
+  closingSummary?: string | null;
+  nextPlan?: string | null;
   completed?: boolean;
   toggle?: boolean;
   restore?: boolean;
@@ -200,5 +208,7 @@ export interface TaskShareSnapshot {
   repeat: RepeatFrequency;
   repeatDays: number[];
   repeatEndDate: string | null;
+  closingSummary: string | null;
+  nextPlan: string | null;
   links: TaskLink[];
 }

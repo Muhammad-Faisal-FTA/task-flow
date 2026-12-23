@@ -8,6 +8,9 @@ import { TaskCheckbox } from "@/components/task/TaskCheckbox";
 import type { TaskPriority } from "@/types/task";
 import type { Task, TaskList } from "@/types";
 import { positionTimelineTasks } from "@/utils/positionTimelineTasks";
+import { taskOccursOnDate } from "@/utils/repeatDate";
+import { sanitizeRichText } from "@/components/task/RichTextEditor";
+import { deriveStatus, parseDueDate } from "@/utils/deriveStatus";
 
 const DAY_START = 0;
 const HOUR_HEIGHT = 64;
@@ -22,6 +25,7 @@ interface TaskTimelineProps {
   tasks: Task[];
   onTaskClick: (task: Task) => void;
   onToggle: (taskId: string) => Promise<void>;
+  onTaskTimeChange?: (task: Task, startTime: string, endTime: string) => Promise<boolean | void>;
   isToggling: (taskId: string) => boolean;
   date: string;
   lists: TaskList[];
@@ -40,6 +44,7 @@ export function TaskTimeline({
   tasks,
   onTaskClick,
   onToggle,
+  onTaskTimeChange,
   isToggling,
   date,
   lists,
@@ -68,7 +73,28 @@ export function TaskTimeline({
   const isToday = selectedDate === today;
   const visibleStart = DAY_START;
   const visibleEnd = 24;
-  const dateTasks = tasks.filter((task) => task.dueDate?.slice(0, 10) === selectedDate);
+  const dateTasks = tasks
+    .filter((task) => taskOccursOnDate(
+      task.dueDate,
+      task.repeat,
+      task.repeatDays,
+      task.repeatEndDate,
+      selectedDate,
+    ))
+    .map((task) => task.repeat === "none" ? task : {
+      ...task,
+      dueDate: selectedDate,
+      status: deriveStatus(parseDueDate(selectedDate), task.completed),
+    });
+  if (selectedDate === today) {
+    const overdueTasks = tasks.filter(
+      (task) => task.status === "overdue" && !task.completed && task.repeat === "none",
+    );
+    const dateTaskIds = new Set(dateTasks.map((task) => task.id));
+    for (const task of overdueTasks) {
+      if (!dateTaskIds.has(task.id)) dateTasks.push(task);
+    }
+  }
   const allDayTasks = dateTasks.filter((task) => !task.startTime && !task.dueTime);
   const positioned = positionTimelineTasks(dateTasks);
   const height = (visibleEnd - visibleStart) * HOUR_HEIGHT;
@@ -201,6 +227,7 @@ export function TaskTimeline({
                 backgroundColor: "var(--color-bg-card)",
                 color: "var(--color-text-primary)",
                 opacity: task.completed ? 0.72 : 1,
+                borderLeft: task.status === "overdue" ? "3px solid var(--color-overdue)" : undefined,
               }}
             >
               <TaskCheckbox
@@ -216,8 +243,22 @@ export function TaskTimeline({
                   textDecoration: task.completed ? "line-through" : "none",
                 }}
               >
-                {task.title}
+                <span dangerouslySetInnerHTML={{ __html: sanitizeRichText(task.title) }} />
               </span>
+              {task.status === "overdue" && !task.completed && (
+                <span
+                  className="shrink-0 rounded-badge px-2 py-0.5 font-semibold uppercase"
+                  style={{
+                    fontSize: "10px",
+                    color: "var(--color-overdue)",
+                    backgroundColor: "color-mix(in srgb, var(--color-overdue) 12%, var(--color-bg-card))",
+                    border: "1px solid color-mix(in srgb, var(--color-overdue) 30%, transparent)",
+                  }}
+                  aria-label="Overdue status"
+                >
+                  Overdue
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -242,6 +283,7 @@ export function TaskTimeline({
         onTaskClick={onTaskClick}
         onToggle={onToggle}
         isToggling={isToggling}
+        onTaskTimeChange={onTaskTimeChange}
       />
 
       {quickTime && (

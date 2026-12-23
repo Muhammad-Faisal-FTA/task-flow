@@ -33,6 +33,8 @@ export interface Task {
   repeat:        "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom";
   repeatDays:    number[];
   repeatEndDate: string | null;
+  closingSummary?: string;
+  nextPlan?: string;
   status:        "overdue" | "today" | "tomorrow" | "next_week" | "future" | "nodate";
   hasRepeatIcon: boolean;
   links:         TaskLink[];       // ← add this

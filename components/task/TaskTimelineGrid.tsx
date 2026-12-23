@@ -1,11 +1,12 @@
 "use client";
 
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { TaskCheckbox } from "@/components/task/TaskCheckbox";
 import { TaskTimerLabel } from "@/components/task/TaskTimerLabel";
 import type { Task } from "@/types";
 import type { PositionedTask } from "@/utils/positionTimelineTasks";
+import { sanitizeRichText } from "@/components/task/RichTextEditor";
 
 interface Props {
   tasks: PositionedTask[];
@@ -20,6 +21,7 @@ interface Props {
   onTaskClick: (task: Task) => void;
   onToggle: (taskId: string) => Promise<void>;
   isToggling: (taskId: string) => boolean;
+  onTaskTimeChange?: (task: Task, startTime: string, endTime: string) => Promise<boolean | void>;
 }
 
 const HOUR_HEIGHT = 64;
@@ -39,6 +41,26 @@ function currentTimeLabel(minuteOfDay: number) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
+export function snapTimelineMinute(minute: number): number {
+  return Math.round(minute / 15) * 15;
+}
+
+function formatTimelineTime(minute: number): string {
+  const hour = Math.floor(minute / 60);
+  const minutePart = minute % 60;
+  return `${String(hour).padStart(2, "0")}:${String(minutePart).padStart(2, "0")}`;
+}
+
+interface DragState {
+  taskId: string;
+  task: Task;
+  startY: number;
+  originalStart: number;
+  originalEnd: number;
+  currentStart: number;
+  currentEnd: number;
+}
+
 function getScrollViewportHeight(element: HTMLElement) {
   let parent = element.parentElement;
   while (parent) {
@@ -49,10 +71,13 @@ function getScrollViewportHeight(element: HTMLElement) {
   return window.innerHeight;
 }
 
-export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScrollHour, currentMinute, showCurrentTime, onClick, onKeyDown, onTaskClick, onToggle, isToggling }: Props) {
+export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScrollHour, currentMinute, showCurrentTime, onClick, onKeyDown, onTaskClick, onToggle, isToggling, onTaskTimeChange }: Props) {
   const currentHourRef = useRef<HTMLDivElement>(null);
   const didAutoScroll = useRef(false);
   const [scrollTail, setScrollTail] = useState<number | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     if (!currentHourRef.current) return;
@@ -67,9 +92,67 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
 
   useEffect(() => {
     if (!currentHourRef.current || scrollTail === null || didAutoScroll.current) return;
-    currentHourRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (typeof currentHourRef.current.scrollIntoView === "function") {
+      currentHourRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     didAutoScroll.current = true;
   }, [initialScrollHour, scrollTail]);
+
+  const beginDrag = (event: ReactPointerEvent<HTMLDivElement>, task: Task, start: number, end: number) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if ((event.target as HTMLElement).closest("button")) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    suppressClickRef.current = false;
+    const nextDrag = {
+      taskId: task.id,
+      task,
+      startY: event.clientY,
+      originalStart: start,
+      originalEnd: end,
+      currentStart: start,
+      currentEnd: end,
+    };
+    dragRef.current = nextDrag;
+    setDrag(nextDrag);
+  };
+
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = dragRef.current;
+    if (!current) return;
+
+    const deltaMinutes = snapTimelineMinute((event.clientY - current.startY) / HOUR_HEIGHT * 60);
+    const duration = Math.max(30, current.originalEnd - current.originalStart);
+    const minimumStart = startHour * 60;
+    const maximumStart = endHour * 60 - duration;
+    const currentStart = Math.max(minimumStart, Math.min(maximumStart, current.originalStart + deltaMinutes));
+    const nextDrag = {
+      ...current,
+      currentStart,
+      currentEnd: currentStart + duration,
+    };
+    dragRef.current = nextDrag;
+    setDrag(nextDrag);
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = dragRef.current;
+    if (!current) return;
+
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (event.type === "pointerup" && current.currentStart !== current.originalStart) {
+      suppressClickRef.current = true;
+      void onTaskTimeChange?.(
+        current.task,
+        formatTimelineTime(current.currentStart),
+        formatTimelineTime(current.currentEnd),
+      );
+    }
+    dragRef.current = null;
+    setDrag(null);
+  };
 
   return (
     <>
@@ -97,17 +180,68 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
           )}
           {tasks.map(({ task, start, end, lane, laneCount }) => {
             if (end <= startHour * 60 || start >= endHour * 60) return null;
-            const top = Math.max(0, (start - startHour * 60) * (HOUR_HEIGHT / 60));
-            const blockHeight = Math.min(height - top, Math.max(30, end - start) * (HOUR_HEIGHT / 60));
+            const isDragging = drag?.taskId === task.id;
+            const displayStart = isDragging ? drag.currentStart : start;
+            const displayEnd = isDragging ? drag.currentEnd : end;
+            const top = Math.max(0, (displayStart - startHour * 60) * (HOUR_HEIGHT / 60));
+            const blockHeight = Math.min(height - top, Math.max(30, displayEnd - displayStart) * (HOUR_HEIGHT / 60));
             const gap = 4;
+            const isOverdue = task.status === "overdue" && !task.completed;
             return (
-              <div key={task.id} onClick={(event) => { event.stopPropagation(); onTaskClick(task); }} className="absolute flex gap-2 overflow-hidden rounded-[8px] px-2 py-1 text-left shadow-card transition-transform active:scale-[0.98]" style={{ top, height: blockHeight, left: `calc(${(lane * 100) / laneCount}% + ${gap / 2}px)`, width: `calc(${100 / laneCount}% - ${gap}px)`, zIndex: 2, backgroundColor: task.completed ? "color-mix(in srgb, var(--color-primary) 35%, var(--color-bg-card))" : "var(--color-primary)", color: "var(--color-text-primary)", opacity: task.completed ? 0.72 : 1 }}>
+              <div
+                key={task.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false;
+                    return;
+                  }
+                  onTaskClick(task);
+                }}
+                onPointerDown={(event) => beginDrag(event, task, start, end)}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                className="absolute flex cursor-grab gap-2 overflow-hidden rounded-[8px] px-2 py-1 text-left shadow-card touch-none transition-transform active:cursor-grabbing active:scale-[0.98]"
+                style={{
+                  top,
+                  height: blockHeight,
+                  left: `calc(${(lane * 100) / laneCount}% + ${gap / 2}px)`,
+                  width: `calc(${100 / laneCount}% - ${gap}px)`,
+                  zIndex: isDragging ? 10 : 2,
+                  backgroundColor: task.completed
+                    ? "color-mix(in srgb, var(--color-primary) 35%, var(--color-bg-card))"
+                    : isOverdue
+                      ? "var(--color-overdue)"
+                      : "var(--color-primary)",
+                  color: "var(--color-text-primary)",
+                  opacity: isDragging ? 0.92 : task.completed ? 0.72 : 1,
+                  boxShadow: isDragging ? "0 10px 24px rgba(0,0,0,0.35)" : undefined,
+                }}
+              >
                 <TaskCheckbox taskId={task.id} completed={task.completed} onToggle={onToggle} isToggling={isToggling(task.id)} />
                 <div className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold" style={{ fontSize: "var(--text-sm)", textDecoration: task.completed ? "line-through" : "none", opacity: task.completed ? 0.6 : 1 }}>{task.title}</span>
-                  <span className="block truncate" style={{ fontSize: "var(--text-xs)", opacity: 0.8 }}>{timeLabel(task.startTime ?? task.dueTime!)}{task.endTime ? ` - ${timeLabel(task.endTime)}` : " - 1 hr"}</span>
+                  <span
+                    className="block truncate font-semibold"
+                    style={{ fontSize: "var(--text-sm)", textDecoration: task.completed ? "line-through" : "none", opacity: task.completed ? 0.6 : 1 }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeRichText(task.title) }}
+                  />
+                  <span className="block truncate" style={{ fontSize: "var(--text-xs)", opacity: 0.8 }}>
+                    {isDragging
+                      ? `${timeLabel(formatTimelineTime(displayStart))} - ${timeLabel(formatTimelineTime(displayEnd))}`
+                      : `${timeLabel(task.startTime ?? task.dueTime!)}${task.endTime ? ` - ${timeLabel(task.endTime)}` : " - 1 hr"}`}
+                  </span>
                   <TaskTimerLabel task={task} />
                   <span className="mt-1 inline-block rounded px-1 font-semibold" style={{ fontSize: 10, backgroundColor: "rgba(255,255,255,0.2)" }}>{task.priority ?? "C"}</span>
+                  {isOverdue && (
+                    <span
+                      className="ml-1 inline-block rounded px-1 font-semibold uppercase"
+                      style={{ fontSize: 10, backgroundColor: "rgba(255,255,255,0.2)" }}
+                      aria-label="Overdue status"
+                    >
+                      Overdue
+                    </span>
+                  )}
                 </div>
               </div>
             );

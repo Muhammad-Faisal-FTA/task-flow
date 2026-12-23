@@ -23,6 +23,7 @@ import { TimePicker } from "@/components/ui/TimePicker";
 import { LinksSection } from "@/components/task/LinksSection";
 import { TaskDurationField } from "@/components/task/TaskDurationField";
 import { TaskFlowShareDialog } from "@/components/task/TaskFlowShareDialog";
+import { RichTextEditor, plainTextFromRichText } from "@/components/task/RichTextEditor";
 
 import { cn } from "@/lib/cn";
 import { REPEAT_OPTIONS } from "@/lib/data";
@@ -166,7 +167,7 @@ export function DetailScreen({ state }: DetailScreenProps) {
   const listOptions = lists.map((l) => ({ value: l.id, label: l.name }));
   const selectedList = lists.find((l) => l.id === form.listId);
   const canSave = Boolean(
-    form.title.trim() &&
+    plainTextFromRichText(form.title) &&
     !isSaving &&
     ((form.taskType ?? "task") !== "event" ||
       (isValidMeetingLink(form.meetingLink) &&
@@ -216,6 +217,8 @@ export function DetailScreen({ state }: DetailScreenProps) {
         repeat: form.repeat,
         repeatDays: form.repeatDays,
         repeatEndDate: form.repeatEndDate,
+        closingSummary: form.closingSummary ?? null,
+        nextPlan: form.nextPlan ?? null,
         links: form.links ?? [],
       }, repeatScope);
       if (saved) goBack();
@@ -350,14 +353,49 @@ export function DetailScreen({ state }: DetailScreenProps) {
           >
             What is to be done?
           </label>
-          <textarea
+          <RichTextEditor
             value={form.title}
-            onChange={(e) => update("title", e.target.value)}
+            onChange={(value) => update("title", value)}
             placeholder="Task name…"
-            rows={2}
-            className="auth-input resize-none leading-relaxed w-full"
+            ariaLabel="Task name and formatting"
           />
         </div>
+
+        <div style={{ marginBottom: "16px" }}>
+          <label
+            className={labelCls}
+            style={{ fontSize: "var(--text-xs)", color: "var(--color-text-accent)" }}
+          >
+            What closing on today&apos;s task?
+          </label>
+          <textarea
+            value={form.closingSummary ?? ""}
+            onChange={(event) => update("closingSummary", event.target.value)}
+            placeholder="Short summary of what was completed..."
+            rows={3}
+            maxLength={2000}
+            className="auth-input resize-y leading-relaxed w-full"
+          />
+        </div>
+
+        {form.repeat !== "none" && (
+          <div style={{ marginBottom: "16px" }}>
+            <label
+              className={labelCls}
+              style={{ fontSize: "var(--text-xs)", color: "var(--color-text-accent)" }}
+            >
+              What starts from tomorrow?
+            </label>
+            <textarea
+              value={form.nextPlan ?? ""}
+              onChange={(event) => update("nextPlan", event.target.value)}
+              placeholder="Plan summary for the next repeated task..."
+              rows={3}
+              maxLength={2000}
+              className="auth-input resize-y leading-relaxed w-full"
+            />
+          </div>
+        )}
 
         {form.taskType === "event" && (
           <div

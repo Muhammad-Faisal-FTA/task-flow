@@ -238,3 +238,78 @@ export async function sendPasswordResetEmail(
     text: `Hello ${name},\n\nWe received a request to reset the password for your TaskFlow account. Enter this code in TaskFlow to choose a new password: ${otp}\n\nThis code expires in 10 minutes. If you did not request a password reset, you can disregard this message. Your password will not change unless the code is used.\n\nTaskFlow Support`,
   });
 }
+
+export interface DailyReportEmailData {
+  name: string;
+  dateLabel: string;
+  todayTasks: Array<{ title: string; time: string | null; priority: "A" | "B" | "C" | "D"; minutes: number }>;
+  yesterdayTasks: Array<{ title: string; time: string | null; priority: "A" | "B" | "C" | "D" }>;
+  overdueTasks: Array<{ title: string; dueDate: string }>;
+  priorityTotals: Record<"A" | "B" | "C", number>;
+  quote: string;
+  story: string;
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+}
+
+export async function sendDailyReportEmail(to: string, report: DailyReportEmailData): Promise<void> {
+  const safeName = escapeHtml(report.name);
+  const taskRows = report.todayTasks.length
+    ? report.todayTasks.map((task) => `
+      <tr>
+        <td style="padding:10px 0;border-bottom:1px solid #1565A8;color:#FFFFFF;font-size:14px;">
+          ${escapeHtml(task.title)}
+          ${task.time ? `<div style="margin-top:3px;color:#90A4AE;font-size:12px;">${escapeHtml(task.time)}</div>` : ""}
+        </td>
+        <td align="right" style="padding:10px 0;border-bottom:1px solid #1565A8;color:#29B6F6;font-size:13px;font-weight:700;">
+          ${task.priority} · ${formatMinutes(task.minutes)}
+        </td>
+      </tr>`).join("")
+    : `<tr><td style="padding:12px 0;color:#90A4AE;font-size:14px;">No tasks scheduled for today.</td></tr>`;
+
+  const yesterdayRows = report.yesterdayTasks.length
+    ? report.yesterdayTasks.map((task) => `<li style="margin:8px 0;color:#FFFFFF;">${escapeHtml(task.title)} <span style="color:#90A4AE;">(${task.priority})</span></li>`).join("")
+    : `<li style="margin:8px 0;color:#90A4AE;">Yesterday is clear.</li>`;
+
+  const overdueRows = report.overdueTasks.length
+    ? report.overdueTasks.slice(0, 8).map((task) => `<li style="margin:8px 0;color:#FFFFFF;">${escapeHtml(task.title)} <span style="color:#FF6B6B;">(due ${escapeHtml(task.dueDate)})</span></li>`).join("")
+    : `<li style="margin:8px 0;color:#90A4AE;">No pending overdue tasks.</li>`;
+
+  const body = `
+    <p style="margin:0 0 6px;color:#90A4AE;font-size:13px;">DAILY REPORT · ${escapeHtml(report.dateLabel)}</p>
+    <h2 style="margin:0 0 16px;font-size:22px;color:#FFFFFF;">Good morning, ${safeName}</h2>
+
+    <h3 style="margin:20px 0 8px;color:#29B6F6;font-size:14px;text-transform:uppercase;letter-spacing:1px;">Today’s tasks</h3>
+    <table width="100%" cellpadding="0" cellspacing="0">${taskRows}</table>
+
+    <h3 style="margin:22px 0 8px;color:#29B6F6;font-size:14px;text-transform:uppercase;letter-spacing:1px;">Required time by priority</h3>
+    <p style="margin:0;color:#FFFFFF;font-size:15px;">
+      A · ${formatMinutes(report.priorityTotals.A)}
+      &nbsp;&nbsp; B · ${formatMinutes(report.priorityTotals.B)}
+      &nbsp;&nbsp; C · ${formatMinutes(report.priorityTotals.C)}
+    </p>
+
+    <h3 style="margin:22px 0 8px;color:#29B6F6;font-size:14px;text-transform:uppercase;letter-spacing:1px;">Remaining from yesterday</h3>
+    <ul style="margin:0;padding-left:18px;">${yesterdayRows}</ul>
+
+    <h3 style="margin:22px 0 8px;color:#FF6B6B;font-size:14px;text-transform:uppercase;letter-spacing:1px;">Pending overdue</h3>
+    <ul style="margin:0;padding-left:18px;">${overdueRows}</ul>
+
+    <div style="margin-top:24px;padding:16px;border-radius:12px;background-color:#0A2744;border-left:3px solid #29B6F6;">
+      <p style="margin:0 0 8px;color:#FFFFFF;font-size:15px;font-weight:700;">“${escapeHtml(report.quote)}”</p>
+      <p style="margin:0;color:#B0C4DE;font-size:13px;line-height:1.6;">${escapeHtml(report.story)}</p>
+    </div>
+  `;
+
+  await sendMail({
+    to,
+    subject: `Your TaskFlow daily report · ${report.dateLabel}`,
+    html: baseTemplate(`Daily report · ${report.dateLabel} - TaskFlow`, body),
+    text: `Good morning ${report.name},\n\nDaily report for ${report.dateLabel}\n\nToday's tasks:\n${report.todayTasks.map((task) => `- ${task.title} (${task.priority}, ${formatMinutes(task.minutes)}${task.time ? `, ${task.time}` : ""})`).join("\n") || "- No tasks scheduled"}\n\nPriority totals: A ${formatMinutes(report.priorityTotals.A)}; B ${formatMinutes(report.priorityTotals.B)}; C ${formatMinutes(report.priorityTotals.C)}\n\nRemaining from yesterday:\n${report.yesterdayTasks.map((task) => `- ${task.title}`).join("\n") || "- Yesterday is clear"}\n\nPending overdue:\n${report.overdueTasks.map((task) => `- ${task.title} (due ${task.dueDate})`).join("\n") || "- No pending overdue tasks"}\n\n"${report.quote}"\n${report.story}\n\nTaskFlow`,
+  });
+}

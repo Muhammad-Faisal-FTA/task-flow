@@ -43,7 +43,7 @@ const CreateTaskSchema = z.object({
   title: z
     .string()
     .min(1,   "Title is required")
-    .max(255, "Title must be at most 255 characters")
+    .max(10000, "Title must be at most 10,000 characters")
     .trim(),
 
   listId: z
@@ -84,6 +84,8 @@ const CreateTaskSchema = z.object({
     .default("none"),
   repeatDays: repeatDaysSchema.optional(),
   repeatEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "repeatEndDate must be in YYYY-MM-DD format").nullable().optional(),
+  closingSummary: z.string().max(2000, "Closing summary must be at most 2,000 characters").nullable().optional(),
+  nextPlan: z.string().max(2000, "Next-plan summary must be at most 2,000 characters").nullable().optional(),
 
   links: z.array(z.object({
     id: z.string().min(1),

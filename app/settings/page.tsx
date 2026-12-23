@@ -556,7 +556,7 @@
 // app/settings/page.tsx
 "use client";
 
-import { useEffect, useState }      from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter }                from "next/navigation";
 import { useAuth }                  from "@/hooks/useAuth";
 import { useCdfSettings }           from "@/hooks/useCdfSettings";
@@ -566,9 +566,9 @@ import { SidebarNav }               from "@/components/layout/SidebarNav";
 import { useTheme }                 from "@/hooks/useTheme";
 import { THEME_NAMES }              from "@/lib/themes";
 import {
-  Bell, Shield, ChevronRight, Users,
+  Bell, Shield, ChevronRight, ChevronDown, Users,
   LogOut, Trash2, BarChart2,
-  Moon, Info, Mail,
+  Moon, Info, Mail, Clock3,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -665,7 +665,7 @@ function SettingsSection({ title, children }: SettingsSectionProps) {
         {title}
       </p>
       <div
-        className="rounded-card overflow-hidden"
+        className="rounded-card"
         style={{
           backgroundColor: "var(--color-bg-card)",
           border:          "1px solid var(--color-border-default)",
@@ -686,6 +686,162 @@ function RowDivider() {
       margin:          "0 16px",
       opacity:         0.5,
     }} />
+  );
+}
+
+function EmailReportRow() {
+  const { getAccessToken, user } = useAuth();
+  const [enabled, setEnabled] = useState(true);
+  const [sendTime, setSendTime] = useState("06:00");
+  const [timezone, setTimezone] = useState("Asia/Karachi");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const token = await getAccessToken();
+        const response = await fetch("/api/email-report", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const body = await response.json();
+        if (active && response.ok) {
+          setEnabled(body.data.enabled);
+          setSendTime(body.data.sendTime);
+          setTimezone(body.data.timezone);
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [getAccessToken]);
+
+  const save = async (nextEnabled = enabled, nextTime = sendTime, nextTimezone = timezone) => {
+    setIsSaving(true);
+    setMessage("");
+    try {
+      const token = await getAccessToken();
+      const response = await fetch("/api/email-report", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          enabled: nextEnabled,
+          sendTime: nextTime,
+          timezone: nextTimezone,
+        }),
+      });
+      if (!response.ok) throw new Error("SAVE_FAILED");
+      setMessage("Saved");
+    } catch {
+      setMessage("Could not save");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const sendNow = async () => {
+    setIsSending(true);
+    setMessage("");
+    try {
+      const token = await getAccessToken();
+      const response = await fetch("/api/email-report", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const body = await response.json().catch(() => null);
+      if (response.ok) {
+        setMessage("Report sent");
+      } else if (body?.reason === "EMAIL_SERVICE_DISABLED") {
+        setMessage("Email delivery is disabled by the administrator");
+      } else if (body?.reason === "USER_NOT_FOUND") {
+        setMessage("Account email could not be found");
+      } else if (body?.reason === "MAILER_NOT_CONFIGURED") {
+        setMessage("SMTP is not configured");
+      } else if (body?.reason === "EMAIL_DELIVERY_FAILED") {
+        setMessage("SMTP rejected or failed the delivery");
+      } else if (body?.reason && body.reason !== "UNKNOWN") {
+        setMessage(`Failed: ${body.reason}`);
+      } else {
+        setMessage(body?.error ?? "Could not send report");
+      }
+    } catch {
+      setMessage("Could not send report");
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <div style={{ padding: "13px 16px" }}>
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-[8px]" style={{ backgroundColor: "rgba(21,101,168,0.15)", color: "var(--color-accent)" }}>
+          <Clock3 style={{ width: "16px", height: "16px" }} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-medium" style={{ color: "var(--color-text-primary)", fontSize: "var(--text-base)" }}>Daily email report</p>
+          <p style={{ color: "var(--color-text-hint)", fontSize: "var(--text-xs)" }}>
+            Sent to {user?.email ?? "your account email"}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isLoading || isSaving}
+          aria-label={enabled ? "Disable daily email report" : "Enable daily email report"}
+          onClick={() => {
+            const next = !enabled;
+            setEnabled(next);
+            void save(next);
+          }}
+          className="relative h-7 w-11 flex-shrink-0 rounded-full"
+          style={{ backgroundColor: enabled ? "var(--color-today)" : "var(--color-bg-header)", border: "1.5px solid var(--color-border-default)" }}
+        >
+          <span className="absolute top-1 h-5 w-5 rounded-full bg-white transition-all" style={{ left: enabled ? "21px" : "3px" }} />
+        </button>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label style={{ fontSize: "var(--text-xs)", color: "var(--color-text-hint)" }}>
+          Send time
+          <input
+            type="time"
+            value={sendTime}
+            disabled={isLoading || isSaving}
+            onChange={(event) => setSendTime(event.target.value)}
+            onBlur={() => void save(enabled, sendTime, timezone)}
+            className="auth-input mt-1 w-full"
+          />
+        </label>
+        <label style={{ fontSize: "var(--text-xs)", color: "var(--color-text-hint)" }}>
+          Timezone
+          <input
+            value={timezone}
+            disabled={isLoading || isSaving}
+            onChange={(event) => setTimezone(event.target.value)}
+            onBlur={() => void save(enabled, sendTime, timezone)}
+            className="auth-input mt-1 w-full"
+            placeholder="Asia/Karachi"
+          />
+        </label>
+      </div>
+      <div className="mt-3 flex items-center justify-between">
+        <span style={{ fontSize: "var(--text-xs)", color: "var(--color-text-hint)" }}>{message}</span>
+        <button
+          type="button"
+          disabled={isSending}
+          onClick={() => void sendNow()}
+          className="rounded-btn px-3 py-2 font-semibold"
+          style={{ color: "var(--color-primary)", backgroundColor: "rgba(21,101,168,0.12)", fontSize: "var(--text-xs)" }}
+        >
+          {isSending ? "Sending…" : "Send now"}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -769,6 +925,26 @@ function CdfToggleRow() {
 
 function ThemeRow() {
   const { theme, setTheme, labels } = useTheme();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
 
   return (
     <div className="flex items-center gap-3 px-4 py-3">
@@ -797,21 +973,67 @@ function ThemeRow() {
           {labels[theme]}
         </p>
       </div>
-      <select
-        value={theme}
-        onChange={(event) => setTheme(event.target.value as typeof theme)}
-        aria-label="Choose theme"
-        className="max-w-[46%] rounded-[8px] px-2 py-2 text-sm"
-        style={{
-          backgroundColor: "var(--color-bg-header)",
-          color: "var(--color-text-primary)",
-          border: "1px solid var(--color-border-default)",
-        }}
-      >
-        {THEME_NAMES.map((name) => (
-          <option key={name} value={name}>{labels[name]}</option>
-        ))}
-      </select>
+      <div ref={menuRef} className="relative max-w-[46%] flex-shrink-0">
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-label="Choose theme"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className="flex min-w-[150px] items-center justify-between gap-2 rounded-[8px] px-2 py-2 text-sm"
+          style={{
+            backgroundColor: "var(--color-bg-card)",
+            color: "var(--color-text-primary)",
+            border: "1px solid var(--color-border-default)",
+          }}
+        >
+          <span className="truncate">{labels[theme]}</span>
+          <ChevronDown
+            style={{ width: "14px", height: "14px", flexShrink: 0 }}
+            className={open ? "rotate-180 transition-transform" : "transition-transform"}
+          />
+        </button>
+
+        {open && (
+          <div
+            role="listbox"
+            aria-label="Themes"
+            className="absolute right-0 top-[calc(100%+6px)] z-50 max-h-[110px] min-w-[200px] overflow-y-auto rounded-[10px] p-1 shadow-lg"
+            style={{
+              backgroundColor: "var(--color-bg-card)",
+              border: "1px solid var(--color-border-default)",
+              boxShadow: "var(--shadow-dialog)",
+            }}
+          >
+            {THEME_NAMES.map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="option"
+                aria-selected={theme === name}
+                onClick={() => {
+                  setTheme(name);
+                  setOpen(false);
+                }}
+                className="w-full rounded-[7px] px-3 py-2 text-left text-sm"
+                style={
+                  theme === name
+                    ? {
+                        backgroundColor: "var(--color-primary)",
+                        color: "#FFFFFF",
+                      }
+                    : {
+                        backgroundColor: "transparent",
+                        color: "var(--color-text-primary)",
+                      }
+                }
+              >
+                {labels[name]}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -977,6 +1199,10 @@ export default function SettingsPage() {
         {/* ── Notifications ─────────────────────────────────────────── */}
         <SettingsSection title="Notifications">
           <NotificationRow />
+        </SettingsSection>
+
+        <SettingsSection title="Email reports">
+          <EmailReportRow />
         </SettingsSection>
 
         {/* ── Task sharing ──────────────────────────────────────────── */}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Task } from "@/types";
 import { positionTimelineTasks } from "@/utils/positionTimelineTasks";
+import { snapTimelineMinute } from "@/components/task/TaskTimelineGrid";
 
 function makeTask(overrides: Partial<Task>): Task {
   return {
@@ -40,5 +41,10 @@ describe("positionTimelineTasks", () => {
 
   it("leaves date-only tasks for the all-day timeline section", () => {
     expect(positionTimelineTasks([makeTask({})])).toEqual([]);
+  });
+
+  it("snaps dragged timeline positions to 15-minute increments", () => {
+    expect(snapTimelineMinute(638)).toBe(645);
+    expect(snapTimelineMinute(661)).toBe(660);
   });
 });
