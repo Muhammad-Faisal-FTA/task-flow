@@ -1,4 +1,4 @@
-// types/task.ts
+﻿// types/task.ts
 
 type DatabaseId = string;
 

@@ -1,4 +1,4 @@
-// hooks/useAppApiClient.ts
+﻿// hooks/useAppApiClient.ts
 "use client";
 import { useState, useCallback, useEffect } from "react";
 import { taskApi, listApi } from "@/services/apiService";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@jest/globals";
+﻿import { describe, expect, it } from "@jest/globals";
 import type { Task } from "@/types";
 import { positionTimelineTasks } from "@/utils/positionTimelineTasks";
 import { snapTimelineMinute } from "@/components/task/TaskTimelineGrid";
