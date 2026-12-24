@@ -51,6 +51,10 @@ function formatTimelineTime(minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minutePart).padStart(2, "0")}`;
 }
 
+export function shouldUseTimelineLongPress(pointerType: string): boolean {
+  return pointerType === "touch" || pointerType === "pen";
+}
+
 interface DragState {
   taskId: string;
   task: Task;
@@ -78,6 +82,17 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
   const dragRef = useRef<DragState | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const suppressClickRef = useRef(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingTouchRef = useRef<{
+    event: ReactPointerEvent<HTMLDivElement>;
+    task: Task;
+    start: number;
+    end: number;
+  } | null>(null);
+
+  useEffect(() => () => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!currentHourRef.current) return;
@@ -102,6 +117,33 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button")) return;
 
+    if (shouldUseTimelineLongPress(event.pointerType)) {
+      suppressClickRef.current = false;
+      pendingTouchRef.current = { event, task, start, end };
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = setTimeout(() => {
+        const pending = pendingTouchRef.current;
+        if (!pending) return;
+
+        pending.event.preventDefault();
+        pending.event.currentTarget.setPointerCapture?.(pending.event.pointerId);
+        suppressClickRef.current = true;
+        const nextDrag = {
+          taskId: pending.task.id,
+          task: pending.task,
+          startY: pending.event.clientY,
+          originalStart: pending.start,
+          originalEnd: pending.end,
+          currentStart: pending.start,
+          currentEnd: pending.end,
+        };
+        dragRef.current = nextDrag;
+        setDrag(nextDrag);
+        pendingTouchRef.current = null;
+      }, 350);
+      return;
+    }
+
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -120,6 +162,16 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
   };
 
   const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pendingTouchRef.current) {
+      const pending = pendingTouchRef.current;
+      if (Math.abs(event.clientY - pending.event.clientY) > 8) {
+        if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+        pendingTouchRef.current = null;
+      }
+      return;
+    }
+
     const current = dragRef.current;
     if (!current) return;
 
@@ -138,6 +190,13 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pendingTouchRef.current) {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+      pendingTouchRef.current = null;
+      return;
+    }
+
     const current = dragRef.current;
     if (!current) return;
 
@@ -209,6 +268,7 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
                   left: `calc(${(lane * 100) / laneCount}% + ${gap / 2}px)`,
                   width: `calc(${100 / laneCount}% - ${gap}px)`,
                   zIndex: isDragging ? 10 : 2,
+                  touchAction: isDragging ? "none" : "pan-y",
                   backgroundColor: task.completed
                     ? "color-mix(in srgb, var(--color-primary) 35%, var(--color-bg-card))"
                     : isOverdue

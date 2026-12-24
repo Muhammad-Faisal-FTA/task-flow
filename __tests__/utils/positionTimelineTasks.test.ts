@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from "@jest/globals";
 import type { Task } from "@/types";
 import { positionTimelineTasks } from "@/utils/positionTimelineTasks";
-import { snapTimelineMinute } from "@/components/task/TaskTimelineGrid";
+import { snapTimelineMinute, shouldUseTimelineLongPress } from "@/components/task/TaskTimelineGrid";
 
 function makeTask(overrides: Partial<Task>): Task {
   return {
@@ -46,5 +46,11 @@ describe("positionTimelineTasks", () => {
   it("snaps dragged timeline positions to 15-minute increments", () => {
     expect(snapTimelineMinute(638)).toBe(645);
     expect(snapTimelineMinute(661)).toBe(660);
+  });
+
+  it("uses long press activation for touch and pen pointers", () => {
+    expect(shouldUseTimelineLongPress("touch")).toBe(true);
+    expect(shouldUseTimelineLongPress("pen")).toBe(true);
+    expect(shouldUseTimelineLongPress("mouse")).toBe(false);
   });
 });
