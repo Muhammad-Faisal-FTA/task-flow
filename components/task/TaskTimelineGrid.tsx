@@ -83,6 +83,7 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
   const [drag, setDrag] = useState<DragState | null>(null);
   const suppressClickRef = useRef(false);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchContextMenuBlockRef = useRef(false);
   const pendingTouchRef = useRef<{
     event: ReactPointerEvent<HTMLDivElement>;
     task: Task;
@@ -140,6 +141,7 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
         dragRef.current = nextDrag;
         setDrag(nextDrag);
         pendingTouchRef.current = null;
+        touchContextMenuBlockRef.current = true;
       }, 350);
       return;
     }
@@ -194,6 +196,7 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
       pendingTouchRef.current = null;
+      touchContextMenuBlockRef.current = false;
       return;
     }
 
@@ -201,6 +204,7 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
     if (!current) return;
 
     event.currentTarget.releasePointerCapture?.(event.pointerId);
+    touchContextMenuBlockRef.current = false;
     if (event.type === "pointerup" && current.currentStart !== current.originalStart) {
       suppressClickRef.current = true;
       void onTaskTimeChange?.(
@@ -261,7 +265,10 @@ export function TaskTimelineGrid({ tasks, startHour, endHour, height, initialScr
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
-                className="absolute flex cursor-grab gap-2 overflow-hidden rounded-[8px] px-2 py-1 text-left shadow-card touch-none transition-transform active:cursor-grabbing active:scale-[0.98]"
+                onContextMenu={(event) => {
+                  if (touchContextMenuBlockRef.current) event.preventDefault();
+                }}
+                className="absolute flex cursor-grab gap-2 overflow-hidden rounded-[8px] px-2 py-1 text-left shadow-card transition-transform active:cursor-grabbing active:scale-[0.98]"
                 style={{
                   top,
                   height: blockHeight,
