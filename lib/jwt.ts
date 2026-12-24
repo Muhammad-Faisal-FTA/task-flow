@@ -7,18 +7,14 @@ import {
 } from "@/types/auth";
 
 // ─── Secrets ──────────────────────────────────────────────────────────────────
-const ACCESS_SECRET  = process.env.JWT_ACCESS_SECRET;
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-if (!ACCESS_SECRET || !REFRESH_SECRET) {
-  throw new Error(
-    "Missing JWT secrets in .env.local:\n" +
-    "JWT_ACCESS_SECRET=\nJWT_REFRESH_SECRET="
-  );
+function getJwtSecrets(): { access: string; refresh: string } {
+  const access = process.env.JWT_ACCESS_SECRET;
+  const refresh = process.env.JWT_REFRESH_SECRET;
+  if (!access || !refresh) {
+    throw new Error("Missing JWT_ACCESS_SECRET or JWT_REFRESH_SECRET");
+  }
+  return { access, refresh };
 }
-
-// Type assertions since we've already validated these are not undefined
-const ACCESS_SECRET_ASSERTED  = ACCESS_SECRET as string;
-const REFRESH_SECRET_ASSERTED = REFRESH_SECRET as string;
 
 // ─── Token expiry constants ───────────────────────────────────────────────────
 export const TOKEN_EXPIRY = {
@@ -35,9 +31,10 @@ type TokenResult<T> =
 export function signAccessToken(
   payload: Omit<AccessTokenPayload, "type">
 ): string {
+  const { access } = getJwtSecrets();
   return jwt.sign(
     { ...payload, type: "access" } satisfies AccessTokenPayload,
-    ACCESS_SECRET_ASSERTED,
+    access,
     { expiresIn: TOKEN_EXPIRY.ACCESS } as SignOptions
   );
 }
@@ -46,7 +43,8 @@ export function verifyAccessToken(
   token: string
 ): TokenResult<AccessTokenPayload> {
   try {
-    const payload = jwt.verify(token, ACCESS_SECRET_ASSERTED) as AccessTokenPayload;
+    const { access } = getJwtSecrets();
+    const payload = jwt.verify(token, access) as AccessTokenPayload;
     if (payload.type !== "access") return { success: false, error: "invalid" };
     return { success: true, payload };
   } catch (err) {
@@ -59,9 +57,10 @@ export function verifyAccessToken(
 export function signRefreshToken(
   payload: Omit<RefreshTokenPayload, "type">
 ): string {
+  const { refresh } = getJwtSecrets();
   return jwt.sign(
     { ...payload, type: "refresh" } satisfies RefreshTokenPayload,
-    REFRESH_SECRET_ASSERTED,
+    refresh,
     { expiresIn: TOKEN_EXPIRY.REFRESH } as SignOptions
   );
 }
@@ -70,7 +69,8 @@ export function verifyRefreshToken(
   token: string
 ): TokenResult<RefreshTokenPayload> {
   try {
-    const payload = jwt.verify(token, REFRESH_SECRET_ASSERTED) as RefreshTokenPayload;
+    const { refresh } = getJwtSecrets();
+    const payload = jwt.verify(token, refresh) as RefreshTokenPayload;
     if (payload.type !== "refresh") return { success: false, error: "invalid" };
     return { success: true, payload };
   } catch (err) {

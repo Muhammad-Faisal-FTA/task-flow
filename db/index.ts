@@ -1,13 +1,35 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) throw new Error("Missing DATABASE_URL");
+type Database = NodePgDatabase<typeof schema>;
 
-const globalDb = globalThis as unknown as { pgPool?: Pool };
-const pool = globalDb.pgPool ?? new Pool({ connectionString, max: 10 });
-if (process.env.NODE_ENV !== "production") globalDb.pgPool = pool;
+const globalDb = globalThis as unknown as { pgPool?: Pool; pgDb?: Database };
 
-export const db = drizzle(pool, { schema });
-export async function disconnectDB(): Promise<void> { await pool.end(); }
+function getDatabase(): Database {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("Missing DATABASE_URL");
+
+  if (!globalDb.pgDb) {
+    const pool = globalDb.pgPool ?? new Pool({ connectionString, max: 10 });
+    globalDb.pgPool = pool;
+    globalDb.pgDb = drizzle(pool, { schema });
+  }
+
+  return globalDb.pgDb;
+}
+
+export const db = new Proxy({} as Database, {
+  get(_target, property) {
+    const database = getDatabase();
+    const value = Reflect.get(database, property, database);
+    return typeof value === "function" ? value.bind(database) : value;
+  },
+});
+
+export async function disconnectDB(): Promise<void> {
+  await globalDb.pgPool?.end();
+  globalDb.pgPool = undefined;
+  globalDb.pgDb = undefined;
+}
